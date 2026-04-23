@@ -1,0 +1,219 @@
+"""
+Практична робота №2
+Тема: Ітератори та генератори у Python
+Виконав: Балан А.
+"""
+
+import sys
+import timeit
+import itertools
+from collections import namedtuple, defaultdict
+
+# =================================================================
+# ЧАСТИНА 1: ПРОТОКОЛ ІТЕРАЦІЇ
+# =================================================================
+
+class CyclicRange:
+    """Завдання 1.1: Власний ітератор, що повторює діапазон."""
+    def __init__(self, start: int, stop: int, step: int = 1, repeats: int = 1):
+        self._start = start
+        self._stop = stop
+        self._step = step
+        self._repeats = repeats
+        # Початковий стан
+        self._current = start
+        self._cycle = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self) -> int:
+        # Перевіряємо, чи не вичерпали ми кількість повторів
+        if self._cycle >= self._repeats:
+            raise StopIteration
+        
+        value_to_return = self._current
+        
+        # Готуємо значення для наступного кроку
+        self._current += self._step
+        
+        # Якщо дійшли до кінця діапазону - скидаємо на старт і рахуємо цикл
+        if self._current >= self._stop:
+            self._current = self._start
+            self._cycle += 1
+            
+        return value_to_return
+
+# Завдання 1.2: Студенти та групи
+Student = namedtuple("Student", ["name", "grade"])
+
+class StudentGroupIterator:
+    """Клас-ітератор для обходу списку студентів."""
+    def __init__(self, students: list[Student]):
+        self._students = students
+        self._index = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self) -> Student:
+        if self._index < len(self._students):
+            res = self._students[self._index]
+            self._index += 1
+            return res
+        raise StopIteration
+
+class StudentGroup:
+    """Контейнер, який можна обходити багато разів."""
+    def __init__(self, group_name: str):
+        self._group_name = group_name
+        self._students = []
+
+    def add_student(self, name: str, grade: int):
+        self._students.append(Student(name, grade))
+
+    def __iter__(self):
+        # Повертаємо НОВИЙ об'єкт ітератора щоразу
+        return StudentGroupIterator(self._students)
+
+    def top_students(self, n: int = 3):
+        # Сортуємо копію списку за оцінкою (спадання)
+        sorted_list = sorted(self._students, key=lambda s: s.grade, reverse=True)
+        # Повертаємо ітератор по зрізу
+        return iter(sorted_list[:n])
+
+# =================================================================
+# ЧАСТИНА 2: ГЕНЕРАТОРИ ТА YIELD
+# =================================================================
+
+def arithmetic_progression(start, step):
+    """Завдання 2.1: Нескінченна прогресія."""
+    curr = start
+    while True:
+        yield curr
+        curr += step
+
+def geometric_progression(start, ratio, limit=float("inf")):
+    """Геометрична прогресія з межею."""
+    curr = start
+    while curr <= limit:
+        yield curr
+        curr *= ratio
+
+def fibonacci(n=None):
+    """Числа Фібоначчі (скінченні або ні)."""
+    a, b = 0, 1
+    count = 0
+    while n is None or count < n:
+        yield a
+        a, b = b, a + b
+        count += 1
+
+def collatz_sequence(n):
+    """Послідовність Коллатца."""
+    while True:
+        yield n
+        if n == 1: break
+        if n % 2 == 0:
+            n //= 2
+        else:
+            n = 3 * n + 1
+
+def flatten(nested):
+    """Рекурсивне розгортання списків через yield from."""
+    for item in nested:
+        if isinstance(item, list):
+            yield from flatten(item)
+        else:
+            yield item
+
+# Завдання 2.2: Конвеєр обробки даних
+SAMPLE_DATA = [
+    "Олена,Математика,95", "Іван,Математика,78", "", "Марія,Фізика,92",
+    "Петро,Математика,INVALID", "Анна,Фізика,88", "Олена,Фізика,90"
+]
+
+def data_source(records):
+    for r in records: yield r
+
+def filter_empty(records):
+    for r in records:
+        if r.strip(): yield r
+
+def parse_records(records):
+    for r in records:
+        parts = r.split(',')
+        try:
+            yield {"name": parts[0], "subject": parts[1], "grade": int(parts[2])}
+        except (ValueError, IndexError):
+            continue
+
+def filter_passed(records, min_grade=75):
+    for r in records:
+        if r["grade"] >= min_grade: yield r
+
+def format_output(records):
+    for r in records:
+        yield f"[{r['subject']}] {r['name']}: {r['grade']} балів"
+
+# =================================================================
+# ЧАСТИНА 3: ЕФЕКТИВНІСТЬ ПАМ'ЯТІ
+# =================================================================
+
+def run_performance_test():
+    """Завдання 3.1: Порівняння list vs generator."""
+    n = 100_000
+    print(f"\n--- Тест пам'яті для N={n} ---")
+    
+    lst = [x**2 for x in range(n)]
+    gen = (x**2 for x in range(n))
+    
+    l_size = sys.getsizeof(lst)
+    g_size = sys.getsizeof(gen)
+    
+    print(f"Список займає: {l_size} байт")
+    print(f"Генератор займає: {g_size} байт")
+    print(f"Генератор економніший у {l_size // g_size} разів!")
+
+# =================================================================
+# ГОЛОВНА ФУНКЦІЯ
+# =================================================================
+
+def main():
+    print("=== ЗАВДАННЯ 1.1: CyclicRange ===")
+    for n in CyclicRange(1, 4, repeats=2):
+        print(n, end=" ")
+    print("\n")
+
+    print("=== ЗАВДАННЯ 1.2: Група студентів ===")
+    group = StudentGroup("КІ-21")
+    group.add_student("Олена", 95)
+    group.add_student("Іван", 78)
+    group.add_student("Анна", 88)
+    
+    print("Топ-2 студенти:")
+    for s in group.top_students(2):
+        print(f"  {s.name}: {s.grade}")
+
+    print("\n=== ЗАВДАННЯ 2.1: Числові генератори ===")
+    fib = list(fibonacci(10))
+    print(f"Перші 10 чисел Фібоначчі: {fib}")
+    
+    nested = [1, [2, [3, 4]], 5]
+    print(f"Розгорнутий список: {list(flatten(nested))}")
+
+    print("\n=== ЗАВДАННЯ 2.2: Конвеєр даних ===")
+    pipeline = format_output(filter_passed(parse_records(filter_empty(data_source(SAMPLE_DATA)))))
+    for entry in pipeline:
+        print(entry)
+
+    print("\n=== ЗАВДАННЯ 3.1: Порівняння ефективності ===")
+    run_performance_test()
+    
+    # Практичні приклади gen expressions
+    words = ["Python", "yield", "generator"]
+    print(f"Всі слова довші за 3 символи: {all(len(w) > 3 for w in words)}")
+    print(f"Загальна довжина слів: {sum(len(w) for w in words)}")
+
+if __name__ == "__main__":
+    main()
